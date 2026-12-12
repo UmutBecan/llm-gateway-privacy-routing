@@ -1,0 +1,12 @@
+{
+  "keywords": {
+    "health": ["diagnos\\w*", "patient", "prescription", "teşhis", "hasta\\w*", "reçete"],
+    "finance": ["bank statement", "salary", "payslip", "hesap ekstre\\w*", "maaş\\w*", "bordro"],
+    "customer_data": ["customer list", "müşteri listesi"]
+  },
+  "tenants": {
+    "default": {"mode": "local_first", "per_minute": 20, "per_day": 500},
+    "eu-insurer": {"mode": "local_first", "allowed_regions": ["eu"], "allowed_providers": ["cloud-eu"]},
+    "bank": {"mode": "local_only", "per_minute": 10, "per_day": 200}
+  }
+}

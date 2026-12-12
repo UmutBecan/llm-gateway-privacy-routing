@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "llm-gateway-privacy-routing: a fail-closed LLM gateway that keeps sensitive input local"
+authors:
+  - family-names: Becan
+    given-names: Umut
+version: 0.1.0
+date-released: 2026-12-12
+license: MIT
+repository-code: "https://github.com/UmutBecan/llm-gateway-privacy-routing"
+keywords:
+  - llm
+  - privacy
+  - gateway
+  - data-residency
+  - owasp-llm-top-10
+  - local-llm
