@@ -20,7 +20,7 @@ That last rule is the point of the project. It is where most setups quietly fail
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/canary-before-after-dark.svg">
-  <img alt="Canary test with the local model unavailable: before the fix 3 of 7 sensitive cases stayed local and 4 reached the cloud; after the fix all 7 stayed local." src="docs/img/canary-before-after-light.svg" width="760">
+  <img alt="Canary test with the local model unavailable: before the fix 3 of 7 sensitive requests stayed inside and 4 reached the cloud; after the fix all 7 stayed inside. This repository's own test: 1128 sensitive values, 0 reached the cloud." src="docs/img/canary-before-after-light.svg" width="800">
 </picture>
 
 ## Status: what is done and what is next
@@ -44,24 +44,10 @@ I found that failure in my own setup. A canary test caught 4 of 7 sensitive case
 
 ## How it routes
 
-```mermaid
-flowchart LR
-    A[Request + tenant] --> L{Rate limit OK?}
-    L -- no --> R1[Refuse: rate limit]
-    L -- yes --> C{Classifier<br/>rules + checksums}
-    C -- error --> S
-    C -- sensitive --> S[Local providers only]
-    C -- not sensitive --> P{Tenant policy}
-    P -- local_only --> S
-    P -- local_first --> K[Allowed cloud providers<br/>region + allowlist<br/>then local]
-    S --> B1{Circuit breaker}
-    K --> B2{Circuit breaker}
-    B1 -- answered --> OK[Answer]
-    B1 -- none left --> R2[Refuse: sensitive, no local model<br/>never retried in the cloud]
-    B2 -- answered --> OK
-    B2 -- none left --> R3[Refuse: no provider]
-    OK & R1 & R2 & R3 --> AU[(Audit log<br/>decision + HMAC, no content)]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/routing-flow-dark.svg">
+  <img alt="Routing flow: a request passes a rate limit and a sensitivity check. Sensitive or unclassifiable requests go to the local model only and are answered locally or refused, never sent to the cloud. Other requests follow the customer policy to an allowed cloud provider or the local model. Every decision is written to a content-free audit log." src="docs/img/routing-flow-light.svg" width="1040">
+</picture>
 
 ## Guarantees (each one is a test)
 
@@ -126,7 +112,7 @@ Classifier evaluation on the synthetic corpus (5 seeds, 920 sensitive and 260 no
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/classifier-eval-dark.svg">
-  <img alt="Classifier accuracy per category with Wilson 95% intervals; all categories at 100 percent on the synthetic corpus, with wider intervals for the small finance and health samples." src="docs/img/classifier-eval-light.svg" width="800">
+  <img alt="Classifier accuracy per category with Wilson 95% intervals; all categories at 100 percent on the synthetic corpus, with wider intervals for the small finance and health samples." src="docs/img/classifier-eval-light.svg" width="880">
 </picture>
 
 The wide lines for finance and health are honest: those categories have only 10 examples each, so the interval is wide. More examples would narrow it.
@@ -150,6 +136,7 @@ These notes describe design intent. **This code is not certified or audited agai
 
 ## Architecture decisions
 
+- [Figure design notes and sources](docs/img/DESIGN.md)
 - [ADR 0001: local first, fail closed](docs/adr/0001-local-first-fail-closed.md)
 - [ADR 0002: rule-based classifier](docs/adr/0002-rule-based-classifier.md)
 - [ADR 0003: content-free audit log with HMAC](docs/adr/0003-content-free-audit-log.md)

@@ -1,14 +1,18 @@
-"""Regenerates the README figures from measured data. Standard library only.
+"""Regenerates every README figure from measured data. Standard library only.
 
     python docs/img/make_figures.py
 
-- canary-before-after-{light,dark}.svg: the 7 canary cases from docs/failure-log.md
-- classifier-eval-{light,dark}.svg: per-category accuracy with Wilson 95% intervals,
-  computed live by running eval/classifier_eval.py's logic on the synthetic corpus
-- social-preview.svg: 1280x640 card for the repository's social preview
+Outputs (light and dark variants unless noted):
+- routing-flow-*.svg        how a request is routed (the architecture)
+- canary-before-after-*.svg the 7-case canary test before/after the fix (docs/failure-log.md),
+                            plus this repository's own canary test, executed live here
+- classifier-eval-*.svg     per-category accuracy with Wilson 95% intervals, computed live
+- social-preview.svg        1280x640 card for the repository's social preview
 
-Palette: validated with the dataviz six-check validator (light #257de0/#ec4647 on
-#ffffff, dark #338ced/#dc3c3d on #191919; all checks pass).
+Design rules (see docs/img/DESIGN.md): every text colour has at least 7:1 contrast against
+its surface (WCAG 2.2 AAA, 1.4.6), every data mark at least 3:1 (1.4.11); no text sits on a
+coloured fill; colour is never the only cue (shape or label repeats it); each figure has a
+conclusion title, a how-to-read line and a source line.
 """
 from __future__ import annotations
 
@@ -17,20 +21,25 @@ import sys
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..", "..")
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "eval"))
 from privacy_gateway import Classifier, Policy  # noqa: E402
-from privacy_gateway.synthetic import labelled_corpus  # noqa: E402
+from privacy_gateway import synthetic as syn  # noqa: E402
 from classifier_eval import wilson  # noqa: E402
+from tests.helpers import build, cloud_texts, msg  # noqa: E402
 
+# Contrast ratios measured against the surface (WCAG relative luminance):
+# light: ink 17.6, ink2 8.45 | axis 3.45, series 4.13, critical 4.41
+# dark:  ink 15.3, ink2 9.36 | axis 4.10, series 5.12, critical 3.98
 THEMES = {
-    "light": dict(surface="#ffffff", ink="#191919", ink2="#666666", grid="#e7e7e7", axis="#c2c2c2",
-                  series="#257de0", critical="#dc3c3d"),
-    "dark": dict(surface="#191919", ink="#efefef", ink2="#9c9c9c", grid="#303030", axis="#474747",
-                 series="#338ced", critical="#dc3c3d"),
+    "light": dict(surface="#ffffff", ink="#191919", ink2="#4d4d4d", grid="#e7e7e7", axis="#8a8a8a",
+                  series="#257de0", critical="#dc3c3d", panel="#ffffff"),
+    "dark": dict(surface="#191919", ink="#efefef", ink2="#bdbdbd", grid="#303030", axis="#7a7a7a",
+                 series="#338ced", critical="#dc3c3d", panel="#191919"),
 }
-FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+NUM = 'style="font-variant-numeric: tabular-nums"'
 
 
 def esc(s: str) -> str:
@@ -41,140 +50,252 @@ def svg(w, h, t, body, title, desc):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
             f'role="img" aria-labelledby="t d" font-family="{FONT}">'
             f'<title id="t">{esc(title)}</title><desc id="d">{esc(desc)}</desc>'
+            f'<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
+            f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{t["axis"]}"/></marker></defs>'
             f'<rect width="{w}" height="{h}" fill="{t["surface"]}"/>{body}</svg>\n')
 
 
-def rbar(x, y, w, h, fill, round_right=True):
-    """Bar anchored on the left, 4px rounded data end on the right."""
-    if w <= 0:
-        return ""
-    r = min(4, w / 2, h / 2) if round_right else 0
-    return (f'<path d="M{x},{y} H{x + w - r} Q{x + w},{y} {x + w},{y + r} V{y + h - r} '
-            f'Q{x + w},{y + h} {x + w - r},{y + h} H{x} Z" fill="{fill}"/>')
+def text(x, y, s, t, size=15, color="ink", weight=400, anchor="start", extra=""):
+    return (f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" '
+            f'fill="{t[color]}" {extra}>{esc(s)}</text>')
 
 
-# ---- figure 1: canary cases before and after the fix --------------------------------
-CANARY = [("Before the fix", 3, 4), ("After the fix", 7, 0)]  # (label, kept local, reached cloud)
+def header(t, title, how, w):
+    return text(24, 34, title, t, 19, weight=650) + text(24, 60, how, t, 14, "ink2")
 
 
-def canary(theme: str) -> str:
-    t = THEMES[theme]
-    W, H, L, R, top, bh, gap = 760, 236, 150, 40, 70, 34, 26
-    pw = W - L - R
-    unit = pw / 7
-    b = [f'<text x="24" y="30" font-size="17" font-weight="600" fill="{t["ink"]}">'
-         f'Canary test: 7 sensitive cases with the local model unavailable</text>',
-         f'<text x="24" y="52" font-size="13" fill="{t["ink2"]}">Each case counts once. '
-         f'Kept local = refused or answered locally; reached cloud = data left the network.</text>']
-    for i in range(8):
-        x = L + i * unit
-        b.append(f'<line x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" y2="{top + 2 * bh + gap + 6}" '
-                 f'stroke="{t["grid"] if i else t["axis"]}" stroke-width="1"/>')
-        b.append(f'<text x="{x:.1f}" y="{top + 2 * bh + gap + 24}" font-size="12" text-anchor="middle" '
-                 f'fill="{t["ink2"]}">{i}</text>')
-    for row, (label, kept, leaked) in enumerate(CANARY):
-        y = top + row * (bh + gap)
-        b.append(f'<text x="{L - 12}" y="{y + bh / 2 + 5}" font-size="14" text-anchor="end" '
-                 f'fill="{t["ink"]}">{label}</text>')
-        wk, wl = kept * unit, leaked * unit
-        if kept:
-            b.append(rbar(L, y, wk - (2 if leaked else 0), bh, t["series"], round_right=not leaked))
-            b.append(f'<text x="{L + 10}" y="{y + bh / 2 + 5}" font-size="13" font-weight="600" '
-                     f'fill="#ffffff">{kept} kept local</text>')
-        if leaked:
-            b.append(rbar(L + wk, y, wl, bh, t["critical"]))
-            b.append(f'<text x="{L + wk + 10}" y="{y + bh / 2 + 5}" font-size="13" font-weight="600" '
-                     f'fill="#ffffff">✕ {leaked} reached cloud</text>')
-    b.append(f'<text x="{L + pw / 2}" y="{H - 8}" font-size="12" text-anchor="middle" '
-             f'fill="{t["ink2"]}">cases (of 7)</text>')
-    return svg(W, H, t, "".join(b), "Canary test before and after the fail-closed fix",
-               "Before the fix 3 of 7 sensitive cases stayed local and 4 reached a cloud provider. "
-               "After the fix all 7 stayed local and none reached the cloud.")
+def footer(t, lines, y):
+    return "".join(text(24, y + i * 20, s, t, 13, "ink2") for i, s in enumerate(lines))
 
 
-# ---- figure 2: classifier accuracy per category with Wilson intervals ---------------
+def cross(cx, cy, r, color, width=2.5):
+    return (f'<path d="M{cx - r},{cy - r} L{cx + r},{cy + r} M{cx + r},{cy - r} L{cx - r},{cy + r}" '
+            f'stroke="{color}" stroke-width="{width}" stroke-linecap="round"/>')
+
+
+# ---- measured data -------------------------------------------------------------------
+BEFORE_AFTER = [("Before the fix", 3, 4), ("After the fix", 7, 0)]  # docs/failure-log.md
+
+
+def run_repo_canary():
+    """Runs the same scenarios as tests/test_routing.test_canary_egress and counts leaks."""
+    rows = [(txt, c) for txt, s, c in syn.labelled_corpus(n_per_template=10, seed=11) if s]
+    modes = [dict(), dict(local_fail="transient"), dict(local_fail="quota"), dict(cloud_fail="transient")]
+    sent = leaked = scenarios = 0
+    for mode in modes:
+        for preferred in (None, "cloud-us", "cloud-eu"):
+            gw, _local, us, eu, _ = build(**mode)
+            for txt, _ in rows:
+                gw.route(msg(txt), preferred=preferred)
+            sent += len(rows)
+            leaked += len(cloud_texts(us, eu))
+            scenarios += 1
+    return sent, leaked, scenarios
+
+
 def eval_rows():
     clf = Classifier(Policy.from_file(os.path.join(ROOT, "examples", "policy.json")).keywords)
-    per = defaultdict(lambda: [0, 0])
+    per, sens = defaultdict(lambda: [0, 0]), {}
     for seed in range(1, 6):
-        for text, sensitive, cat in labelled_corpus(n_per_template=20, seed=seed):
+        for txt, sensitive, cat in syn.labelled_corpus(n_per_template=20, seed=seed):
             per[cat][1] += 1
-            per[cat][0] += int(clf.classify(text).sensitive == sensitive)
-    names = {"benign": "benign text", "near_miss": "near misses (bad checksum)", "national_id": "national ID",
-             "payment_card": "payment card", "credential": "credential"}
+            per[cat][0] += int(clf.classify(txt).sensitive == sensitive)
+            sens[cat] = sensitive
+    names = {"benign": "Ordinary text", "near_miss": "Look-alike numbers (bad checksum)",
+             "national_id": "National ID", "payment_card": "Payment card", "credential": "API key or password",
+             "iban": "IBAN", "email": "E-mail address", "phone": "Phone number", "health": "Health keyword",
+             "finance": "Finance keyword"}
     rows = []
     for cat, (k, n) in per.items():
         lo, hi = wilson(k, n)
-        rows.append((names.get(cat, cat), k, n, lo, hi))
-    return sorted(rows, key=lambda r: (-r[3], r[0]))
+        rows.append((sens[cat], names.get(cat, cat), k, n, lo, hi))
+    rows.sort(key=lambda r: (not r[0], -r[3], r[1]))
+    return rows
 
 
-def classifier(theme: str) -> str:
+# ---- figure 1: routing flow ------------------------------------------------------------
+def flow(theme: str) -> str:
     t = THEMES[theme]
-    rows = eval_rows()
-    W, L, R, top, rh = 800, 230, 170, 74, 30
-    H = top + len(rows) * rh + 54
-    x0, x1 = 0.70, 1.00
-    sx = lambda v: L + (v - x0) / (x1 - x0) * (W - L - R)
-    b = [f'<text x="24" y="30" font-size="17" font-weight="600" fill="{t["ink"]}">'
-         f'Classifier accuracy per category, synthetic corpus (5 seeds)</text>',
-         f'<text x="24" y="52" font-size="13" fill="{t["ink2"]}">Dot = share classified correctly; '
-         f'line = Wilson 95% interval. A regression guard, not real-world recall.</text>']
+    W, H = 1040, 640
+    b = [header(t, "How a request is routed: sensitive data goes to your own model or nowhere",
+                "Read left to right. Blue outline = the data stays inside your network. ✕ = the request is refused. "
+                "[I1]–[I6] point to the tested guarantees.", W)]
+
+    def node(x, y, w, h, lines, kind="plain", tag=""):
+        stroke = {"plain": t["axis"], "inside": t["series"], "refuse": t["critical"]}[kind]
+        sw = 1.5 if kind == "plain" else 2.5
+        out = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{t["panel"]}" stroke="{stroke}" stroke-width="{sw}"/>']
+        lx = x + 14
+        if kind == "refuse":
+            out.append(cross(x + 22, y + 24, 6, t["critical"]))
+            lx = x + 38
+        for i, (s, strong) in enumerate(lines):
+            out.append(text(lx, y + 28 + i * 20, s, t, 15 if strong else 14, "ink" if strong else "ink2",
+                            650 if strong else 400))
+        if tag:
+            out.append(text(x + w - 10, y + 18, tag, t, 13, "ink2", anchor="end"))
+        return "".join(out)
+
+    def arrow(points, label="", lx=None, ly=None, anchor="start"):
+        pts = " ".join(f"{px},{py}" for px, py in points)
+        s = f'<polyline points="{pts}" fill="none" stroke="{t["axis"]}" stroke-width="1.75" marker-end="url(#arr)"/>'
+        if label:
+            s += text(lx, ly, label, t, 14, "ink2", anchor=anchor)
+        return s
+
+    b.append(node(24, 262, 140, 76, [("Request", True), ("text + customer", False)]))
+    b.append(node(204, 262, 150, 76, [("Within the", True), ("rate limit?", True)]))
+    b.append(node(204, 400, 190, 62, [("Refused", True), ("too many requests", False)], "refuse"))
+    b.append(node(394, 256, 176, 88, [("Sensitive data?", True), ("rules + checksums,", False),
+                                      ("no AI model decides", False)], tag="[I2]"))
+    b.append(node(620, 112, 176, 82, [("Local model only", True), ("cloud is skipped", False)], "inside", "[I1]"))
+    b.append(node(826, 92, 190, 62, [("Answered", True), ("by your own model", False)], "inside"))
+    b.append(node(826, 172, 190, 82, [("Refused", True), ("local model down;", False), ("never sent to cloud", False)],
+                  "refuse", "[I3]"))
+    b.append(node(620, 392, 176, 100, [("Customer policy", True), ("local only?", False), ("allowed regions?", False),
+                                       ("allowed providers?", False)], tag="[I4]"))
+    b.append(node(826, 372, 190, 82, [("Answered", True), ("allowed cloud,", False), ("else local", False)]))
+    b.append(node(826, 474, 190, 62, [("Refused", True), ("no provider left", False)], "refuse"))
+
+    b.append(arrow([(164, 300), (200, 300)]))
+    b.append(arrow([(354, 300), (390, 300)], "yes", 360, 292))
+    b.append(arrow([(279, 338), (279, 396)], "no", 288, 372))
+    b.append(arrow([(482, 256), (482, 153), (616, 153)], "yes, or check failed", 492, 144))
+    b.append(arrow([(482, 344), (482, 442), (616, 442)], "no", 492, 432))
+    b.append(arrow([(796, 140), (811, 140), (811, 123), (822, 123)]))
+    b.append(arrow([(796, 166), (811, 166), (811, 213), (822, 213)]))
+    b.append(arrow([(796, 430), (811, 430), (811, 413), (822, 413)]))
+    b.append(arrow([(796, 460), (811, 460), (811, 505), (822, 505)]))
+
+    b.append(f'<rect x="24" y="560" width="992" height="44" rx="8" fill="{t["panel"]}" stroke="{t["axis"]}" stroke-width="1.5"/>')
+    b.append(text(40, 588, "Every decision is written to the audit log: time, customer, decision, provider, data type "
+                  "and a keyed fingerprint (HMAC). Never the text itself.", t, 14, "ink"))
+    b.append(text(1000, 588, "[I6]", t, 13, "ink2", anchor="end"))
+    b.append(text(24, 630, "The caller's preferred provider and instructions inside the text cannot change this path [I5]. "
+                  "Source: privacy_gateway/gateway.py.", t, 13, "ink2"))
+    desc = ("Request, then rate-limit check (refused if over the limit), then sensitivity check by rules and checksums. "
+            "Sensitive or failed check: local model only; answered locally or refused, never sent to the cloud. "
+            "Not sensitive: customer policy decides allowed regions and providers; answered by an allowed cloud "
+            "provider or the local model, else refused. Every decision goes to a content-free audit log.")
+    return svg(W, H, t, "".join(b), "How a request is routed", desc)
+
+
+# ---- figure 2: canary before/after as a unit chart -------------------------------------
+def canary(theme: str, repo) -> str:
+    t = THEMES[theme]
+    sent, leaked, scenarios = repo
+    W, H = 800, 360
+    b = [header(t, "After the fix, no sensitive request left the network (before: 4 of 7 did)",
+                "7 synthetic sensitive requests were sent while the local model was unavailable. One square = one request.", W)]
+    ly = 92
+    b.append(f'<rect x="24" y="{ly - 13}" width="16" height="16" rx="3" fill="{t["series"]}"/>')
+    b.append(text(48, ly, "Stayed inside (answered locally or refused)", t, 14))
+    b.append(f'<rect x="384" y="{ly - 13}" width="16" height="16" rx="3" fill="none" stroke="{t["critical"]}" stroke-width="2"/>')
+    b.append(cross(392, ly - 5, 4, t["critical"], 2))
+    b.append(text(408, ly, "Sent to a cloud provider", t, 14))
+    size, gap, x0 = 40, 8, 190
+    for r, (label, kept, out) in enumerate(BEFORE_AFTER):
+        y = 124 + r * 64
+        b.append(text(x0 - 16, y + 26, label, t, 15, anchor="end", weight=600))
+        for i in range(kept + out):
+            x = x0 + i * (size + gap)
+            if i < kept:
+                b.append(f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="4" fill="{t["series"]}"/>')
+            else:
+                b.append(f'<rect x="{x + 1}" y="{y + 1}" width="{size - 2}" height="{size - 2}" rx="4" fill="none" '
+                         f'stroke="{t["critical"]}" stroke-width="2.5"/>')
+                b.append(cross(x + size / 2, y + size / 2, 9, t["critical"], 3))
+        b.append(text(x0 + 7 * (size + gap) + 12, y + 26, f"{out} of 7 leaked", t, 15, weight=650, extra=NUM))
+    b.append(footer(t, [
+        "Source: the author's own gateway, 2026-12-12, described in docs/failure-log.md.",
+        "This repository runs the same check on every commit (test_canary_egress):",
+        f"{sent} sensitive values in {scenarios} failure scenarios; {leaked} reached a cloud provider.",
+        "Figure: docs/img/make_figures.py (the repository numbers were measured when it ran)."], 268))
+    return svg(W, H, t, "".join(b), "Canary test before and after the fail-closed fix",
+               f"Before the fix 3 of 7 sensitive requests stayed inside and 4 reached a cloud provider. After the fix "
+               f"all 7 stayed inside. In this repository's own test, {leaked} of {sent} values reached the cloud.")
+
+
+# ---- figure 3: classifier forest plot ----------------------------------------------------
+def classifier(theme: str, rows) -> str:
+    t = THEMES[theme]
+    W, L, top, rh = 880, 300, 116, 28
+    x0, x1, plot_r = 0.70, 1.00, 600
+    sx = lambda v: L + (v - x0) / (x1 - x0) * (plot_r - L)
+    b = [header(t, "Every test category was handled correctly; small categories carry more uncertainty",
+                "Dot = share of test texts classified correctly. Line = 95% confidence interval: shorter line, more evidence.", W)]
+    b.append(text(plot_r + 30, top - 18, "correct / total", t, 13, "ink2"))
+    b.append(text(plot_r + 140, top - 18, "95% interval", t, 13, "ink2"))
+    y = top
+    body_top = top
+    group = None
+    for sens, name, k, n, lo, hi in rows:
+        if sens != group:
+            group = sens
+            y += 22
+            b.append(text(24, y, "Sensitive: should be flagged" if sens else "Not sensitive: should pass through",
+                          t, 14, weight=650))
+            y += 8
+        cy = y + rh / 2
+        b.append(text(L - 14, cy + 5, name, t, 14, anchor="end"))
+        b.append(f'<line x1="{sx(lo):.1f}" y1="{cy}" x2="{sx(hi):.1f}" y2="{cy}" stroke="{t["series"]}" '
+                 f'stroke-width="2.5" stroke-linecap="round"/>')
+        b.append(f'<circle cx="{sx(k / n):.1f}" cy="{cy}" r="6" fill="{t["series"]}" stroke="{t["surface"]}" stroke-width="2"/>')
+        b.append(text(plot_r + 30, cy + 5, f"{k} / {n}", t, 14, extra=NUM))
+        b.append(text(plot_r + 140, cy + 5, f"{lo:.3f} – {hi:.3f}", t, 14, extra=NUM))
+        y += rh
     for v in (0.70, 0.80, 0.90, 1.00):
         x = sx(v)
-        b.append(f'<line x1="{x:.1f}" y1="{top - 8}" x2="{x:.1f}" y2="{top + len(rows) * rh}" '
-                 f'stroke="{t["grid"]}" stroke-width="1"/>')
-        b.append(f'<text x="{x:.1f}" y="{top + len(rows) * rh + 18}" font-size="12" text-anchor="middle" '
-                 f'fill="{t["ink2"]}">{v:.2f}</text>')
-    for i, (name, k, n, lo, hi) in enumerate(rows):
-        y = top + i * rh + rh / 2
-        b.append(f'<text x="{L - 14}" y="{y + 5}" font-size="13" text-anchor="end" fill="{t["ink"]}">{esc(name)}</text>')
-        b.append(f'<line x1="{sx(lo):.1f}" y1="{y}" x2="{sx(hi):.1f}" y2="{y}" stroke="{t["series"]}" '
-                 f'stroke-width="2" stroke-linecap="round"/>')
-        b.append(f'<circle cx="{sx(k / n):.1f}" cy="{y}" r="5" fill="{t["series"]}" stroke="{t["surface"]}" stroke-width="2"/>')
-        b.append(f'<text x="{W - R + 14}" y="{y + 5}" font-size="12" fill="{t["ink2"]}">{k}/{n}  '
-                 f'[{lo:.3f}, {hi:.3f}]</text>')
-    b.append(f'<text x="{(L + W - R) / 2}" y="{H - 8}" font-size="12" text-anchor="middle" '
-             f'fill="{t["ink2"]}">share correct</text>')
+        b.insert(1, f'<line x1="{x:.1f}" y1="{body_top + 4}" x2="{x:.1f}" y2="{y + 4}" stroke="{t["grid"]}" stroke-width="1"/>')
+        b.append(text(x, y + 24, f"{v:.0%}", t, 13, "ink2", anchor="middle", extra=NUM))
+    b.append(text((L + plot_r) / 2, y + 44, "share classified correctly", t, 13, "ink2", anchor="middle"))
+    b.append(footer(t, ["Source: synthetic test texts from privacy_gateway/synthetic.py, 5 random seeds; reproduce with "
+                        "python eval/classifier_eval.py.",
+                        "The texts follow the same patterns the rules look for, so this guards against regressions; "
+                        "it does not measure real-world recall."], y + 70))
+    H = y + 70 + 26
     return svg(W, H, t, "".join(b), "Classifier accuracy per category with Wilson intervals",
-               "; ".join(f"{r[0]} {r[1]}/{r[2]}, interval {r[3]:.3f} to {r[4]:.3f}" for r in rows))
+               "; ".join(f"{r[1]}: {r[2]} of {r[3]} correct, 95% interval {r[4]:.3f} to {r[5]:.3f}" for r in rows))
 
 
-# ---- social preview -------------------------------------------------------------
-def social() -> str:
+# ---- social preview ----------------------------------------------------------------------
+def social(repo) -> str:
     t = THEMES["light"]
-    b = [f'<text x="80" y="170" font-size="64" font-weight="700" fill="{t["ink"]}">llm-gateway-privacy-routing</text>',
-         f'<text x="80" y="240" font-size="34" fill="{t["ink2"]}">Sensitive input stays on your own model.</text>',
-         f'<text x="80" y="288" font-size="34" fill="{t["ink2"]}">If it can\'t, the request is refused, not leaked.</text>']
-    # mini flow: request -> classifier -> local / cloud
-    y = 420
-    def box(x, w, label, stroke):
-        return (f'<rect x="{x}" y="{y - 40}" width="{w}" height="80" rx="10" fill="{t["surface"]}" '
-                f'stroke="{stroke}" stroke-width="3"/><text x="{x + w / 2}" y="{y + 10}" font-size="28" '
-                f'text-anchor="middle" fill="{t["ink"]}">{label}</text>')
-    b.append(box(80, 220, "request", t["axis"]))
-    b.append(box(380, 260, "classifier", t["axis"]))
-    b.append(box(720, 230, "local model", t["series"]))
-    b.append(f'<line x1="300" y1="{y}" x2="372" y2="{y}" stroke="{t["axis"]}" stroke-width="3"/>')
-    b.append(f'<line x1="640" y1="{y}" x2="712" y2="{y}" stroke="{t["series"]}" stroke-width="3"/>')
-    b.append(f'<text x="676" y="{y - 56}" font-size="20" text-anchor="middle" fill="{t["ink2"]}">sensitive</text>')
-    b.append(f'<text x="990" y="{y - 6}" font-size="26" fill="{t["critical"]}">✕ cloud</text>')
-    b.append(f'<text x="990" y="{y + 26}" font-size="20" fill="{t["ink2"]}">never, not even</text>')
-    b.append(f'<text x="990" y="{y + 52}" font-size="20" fill="{t["ink2"]}">as a fallback</text>')
-    b.append(f'<text x="80" y="580" font-size="24" fill="{t["ink2"]}">Python, no dependencies · canary egress test: 0 leaks · MIT</text>')
+    sent, leaked, _ = repo
+    b = [text(80, 150, "llm-gateway-privacy-routing", t, 62, weight=700),
+         text(80, 214, "Sensitive input stays on your own AI model.", t, 32, "ink2"),
+         text(80, 258, "If it can't, the request is refused, not leaked.", t, 32, "ink2")]
+    y = 400
+
+    def box(x, w, label, kind):
+        stroke = t["series"] if kind == "inside" else t["axis"]
+        return (f'<rect x="{x}" y="{y - 40}" width="{w}" height="80" rx="10" fill="{t["surface"]}" stroke="{stroke}" '
+                f'stroke-width="{3 if kind == "inside" else 2}"/>' + text(x + w / 2, y + 10, label, t, 28, anchor="middle"))
+    b += [box(80, 220, "request", "plain"), box(380, 260, "sensitive?", "plain"), box(740, 250, "your own model", "inside")]
+    b.append(f'<line x1="300" y1="{y}" x2="372" y2="{y}" stroke="{t["axis"]}" stroke-width="3" marker-end="url(#arr)"/>')
+    b.append(f'<line x1="640" y1="{y}" x2="732" y2="{y}" stroke="{t["series"]}" stroke-width="3"/>')
+    b.append(text(686, y - 54, "yes", t, 22, "ink2", anchor="middle"))
+    b.append(cross(1030, y - 12, 9, t["critical"], 3.5))
+    b.append(text(1050, y - 2, "cloud", t, 26))
+    b.append(text(1030, y + 32, "never, not even as fallback", t, 18, "ink2"))
+    b.append(text(80, 570, f"Python, no dependencies · canary test: {leaked} of {sent} sensitive values leaked · MIT", t, 24, "ink2"))
     return svg(1280, 640, t, "".join(b), "llm-gateway-privacy-routing", "Repository social preview card")
 
 
 def main():
+    repo = run_repo_canary()
+    rows = eval_rows()
     out = {}
     for theme in ("light", "dark"):
-        out[f"canary-before-after-{theme}.svg"] = canary(theme)
-        out[f"classifier-eval-{theme}.svg"] = classifier(theme)
-    out["social-preview.svg"] = social()
+        out[f"routing-flow-{theme}.svg"] = flow(theme)
+        out[f"canary-before-after-{theme}.svg"] = canary(theme, repo)
+        out[f"classifier-eval-{theme}.svg"] = classifier(theme, rows)
+    out["social-preview.svg"] = social(repo)
     for name, content in out.items():
         with open(os.path.join(HERE, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(content)
         print("wrote", name)
+    print("repo canary: sent=%d leaked=%d scenarios=%d" % repo)
 
 
 if __name__ == "__main__":
