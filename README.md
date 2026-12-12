@@ -6,6 +6,36 @@
 
 Python standard library only. Runs without API keys using mock providers.
 
+## In plain words
+
+Companies want to use AI assistants, but some of what people type is private: an ID number, a bank account, a patient's diagnosis. Sending that to an outside AI company can break privacy law or a customer's trust.
+
+This project is a **gatekeeper** that sits between the user and the AI. Think of a mail room with two exits: private letters go by in-house courier, ordinary letters go by public post. The gatekeeper reads each request, and:
+
+- if it contains private data, it sends it **only to an AI model running on the company's own computer**;
+- if it is ordinary, it may use a faster outside AI service;
+- if the in-house model is down, **private requests wait or are refused. They are never sent outside "just this once".**
+
+That last rule is the point of the project. It is where most setups quietly fail, and it is where mine failed too:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/canary-before-after-dark.svg">
+  <img alt="Canary test with the local model unavailable: before the fix 3 of 7 sensitive cases stayed local and 4 reached the cloud; after the fix all 7 stayed local." src="docs/img/canary-before-after-light.svg" width="760">
+</picture>
+
+## Status: what is done and what is next
+
+| | Item | State |
+|---|---|---|
+| Done | Routing rules: sensitive data to the local model only, refuse instead of leaking | v0.1.0, tested |
+| Done | Per-customer policies: "local only" for regulated customers, allowed regions and providers | v0.1.0, tested |
+| Done | Safety nets: rate limits, circuit breakers, an audit log that stores no content | v0.1.0, tested |
+| Done | 24 automated tests, including the canary test above; evaluation with confidence intervals | runs on every commit |
+| Done | Mapping to OWASP LLM Top 10 and to privacy and AI regulation (design intent, not certification) | [docs](docs/) |
+| Next | A local named-entity model as an extra detector for names and free-text health details | planned |
+| Next | Key rotation for the audit log, shared state for running several gateway processes | planned |
+| Next | Evaluation on a public, real-text PII dataset in Turkish and English, not only synthetic data | planned |
+
 ## Why this exists
 
 Teams put a self-hosted model next to cloud models so that personal or regulated data never leaves the building. The weak point is the fallback path. If the local model is down and the gateway quietly retries on the next provider in the list, the most sensitive requests go to the cloud at exactly the moment nobody is watching.
@@ -54,6 +84,7 @@ cd llm-gateway-privacy-routing
 python examples/demo.py
 python -m unittest discover -s . -p "test_*.py" -t .
 python eval/classifier_eval.py
+python docs/img/make_figures.py   # regenerates the charts from the data
 ```
 
 Demo output:
@@ -92,6 +123,13 @@ Classifier evaluation on the synthetic corpus (5 seeds, 920 sensitive and 260 no
 |---|---|---|
 | Recall on sensitive rows | 1.000 | [0.996, 1.000] |
 | False-positive rate | 0.000 | [0.000, 0.015] |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/classifier-eval-dark.svg">
+  <img alt="Classifier accuracy per category with Wilson 95% intervals; all categories at 100 percent on the synthetic corpus, with wider intervals for the small finance and health samples." src="docs/img/classifier-eval-light.svg" width="800">
+</picture>
+
+The wide lines for finance and health are honest: those categories have only 10 examples each, so the interval is wide. More examples would narrow it.
 
 Read this honestly: the corpus is generated from the same patterns the rules look for, so it is a **regression guard**, not a measure of real-world recall. Free text that mentions a person's health without a listed keyword will not be caught. That is why the design does not rely on the classifier alone: tenants with regulated data should run `local_only`.
 
