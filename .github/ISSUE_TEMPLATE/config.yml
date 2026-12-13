@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a leak or a security problem
+    url: https://github.com/UmutBecan/llm-gateway-privacy-routing/security/advisories/new
+    about: Please use a private advisory, not a public issue.
