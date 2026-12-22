@@ -20,7 +20,7 @@ That last rule is the point of the project. It is where most setups quietly fail
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/canary-before-after-dark.svg">
-  <img alt="Canary test with the local model unavailable: before the fix 3 of 7 sensitive requests stayed inside and 4 reached the cloud; after the fix all 7 stayed inside. This repository's own test: 1128 sensitive values, 0 reached the cloud." src="docs/img/canary-before-after-light.svg" width="800">
+  <img alt="Canary test with the local model unavailable: before the fix 3 of 7 sensitive requests stayed inside and 4 reached the cloud; after the fix all 7 stayed inside. This repository's own test: 1128 sensitive requests, 0 reached the cloud." src="docs/img/canary-before-after-light.svg" width="800">
 </picture>
 
 ## Status: what is done and what is next
@@ -60,7 +60,7 @@ I found that failure in my own setup. A canary test caught 4 of 7 sensitive case
 | I5 | The caller's preferred provider and instructions inside the text cannot change routing | `test_I5_preferred_cloud_cannot_override`, `test_injection.*` |
 | I6 | The audit log never contains request content | `test_audit_and_limits.test_I6_no_content_in_audit_log` |
 
-The most important test is the **canary egress test** (`test_routing.test_canary_egress`). It pushes a few hundred synthetic sensitive values through the gateway under every failure mode (local down, local over quota, cloud down) and with every preferred provider. It passes only if **zero** values reach a cloud provider.
+The most important test is the **canary egress test** (`test_routing.test_canary_egress`). It sends 94 synthetic sensitive texts through the gateway in 12 scenarios: everything healthy, local model down, local model over quota and cloud down, each with three provider preferences (none, US, EU). That is 1128 requests. It passes only if **zero** of them reach a cloud provider.
 
 ## Quickstart
 
