@@ -3,6 +3,7 @@
 ## Unreleased
 
 - README: names related tools, says that this is a library without an HTTP port, drops an unmeasured claim about other setups, adds an author section.
+- Figures: routing flow redrawn with a phone layout; all figures use the page background in dark mode, an embedded font and a contrast check in the script.
 
 ## 0.1.0 (2026-12-12)
 
