@@ -1,9 +1,12 @@
 """Regenerates every README figure from measured data. Standard library only.
 
-    python docs/img/make_figures.py
+    python docs/img/make_figures.py [folder with plex-sans-400-l1.woff2 and plex-sans-600-l1.woff2]
+
+The committed figures embed IBM Plex Sans (SIL Open Font License 1.1), because an SVG shown as an image cannot
+load a font from another address. Without the folder the figures use the reader's system font.
 
 Outputs (light and dark variants unless noted):
-- routing-flow-*.svg        how a request is routed (the architecture)
+- routing-flow-*.svg        how a request is routed (the architecture); -narrow is the phone layout
 - canary-before-after-*.svg the 7-case canary test before/after the fix (docs/failure-log.md),
                             plus this repository's own canary test, executed live here
 - classifier-eval-*.svg     per-category accuracy with Wilson 95% intervals, computed live
@@ -16,6 +19,7 @@ conclusion title, a how-to-read line and a source line.
 """
 from __future__ import annotations
 
+import base64
 import os
 import sys
 from collections import defaultdict
@@ -29,16 +33,15 @@ from privacy_gateway import synthetic as syn  # noqa: E402
 from classifier_eval import wilson  # noqa: E402
 from tests.helpers import build, cloud_texts, msg  # noqa: E402
 
-# Contrast ratios measured against the surface (WCAG relative luminance):
-# light: ink 17.6, ink2 8.45 | axis 3.45, series 4.13, critical 4.41
-# dark:  ink 15.3, ink2 9.36 | axis 4.10, series 5.12, critical 3.98
+# Contrast ratios against the surface (WCAG relative luminance) are checked by check_contrast() on every run.
 THEMES = {
-    "light": dict(surface="#ffffff", ink="#191919", ink2="#4d4d4d", grid="#e7e7e7", axis="#8a8a8a",
-                  series="#257de0", critical="#dc3c3d", panel="#ffffff"),
-    "dark": dict(surface="#191919", ink="#efefef", ink2="#bdbdbd", grid="#303030", axis="#7a7a7a",
-                 series="#338ced", critical="#dc3c3d", panel="#191919"),
+    "light": dict(surface="#ffffff", ink="#191919", ink2="#454545", grid="#e7e7e7", axis="#6b6b6b",
+                  series="#1a62b3", critical="#dc3c3d", panel="#ffffff"),
+    "dark": dict(surface="#0d1117", ink="#f0f0f0", ink2="#c4c4c4", grid="#30363d", axis="#949494",
+                 series="#5aa6f5", critical="#ee5a5b", panel="#0d1117"),
 }
-FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+FACES = ""  # filled by load_fonts()
+FONT = "Plex, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
 NUM = 'style="font-variant-numeric: tabular-nums"'
 
 
@@ -46,10 +49,38 @@ def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def load_fonts(folder: str) -> None:
+    global FACES
+    faces = ""
+    for weight in (400, 600):
+        with open(os.path.join(folder, f"plex-sans-{weight}-l1.woff2"), "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        faces += f"@font-face{{font-family:Plex;font-weight:{weight};src:url(data:font/woff2;base64,{data}) format('woff2')}}"
+    FACES = f"<!-- Font: IBM Plex Sans, (c) IBM Corp., SIL Open Font License 1.1 --><style>{faces}</style>"
+
+
+def contrast(a: str, b: str) -> float:
+    def lum(h):
+        v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        v = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in v]
+        return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + .05) / (lo + .05)
+
+
+def check_contrast() -> None:
+    for name, t in THEMES.items():
+        for key, least in (("ink", 7), ("ink2", 7), ("axis", 3), ("series", 3), ("critical", 3)):
+            ratio = contrast(t[key], t["surface"])
+            print(f"{name} {key} {ratio:.2f}:1")
+            if ratio < least:
+                raise SystemExit(f"{name} {key}: {ratio:.2f}:1 is below {least}:1")
+
+
 def svg(w, h, t, body, title, desc):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
             f'role="img" aria-labelledby="t d" font-family="{FONT}">'
-            f'<title id="t">{esc(title)}</title><desc id="d">{esc(desc)}</desc>'
+            f'<title id="t">{esc(title)}</title><desc id="d">{esc(desc)}</desc>{FACES}'
             f'<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
             f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{t["axis"]}"/></marker></defs>'
             f'<rect width="{w}" height="{h}" fill="{t["surface"]}"/>{body}</svg>\n')
@@ -114,70 +145,86 @@ def eval_rows():
 
 
 # ---- figure 1: routing flow ------------------------------------------------------------
+FLOW_DESC = ("Request, then sensitivity check by rules and checksums, then rate-limit check (refused if over the limit). "
+             "Sensitive, or the check failed: local model only; answered locally or refused, never sent to the cloud. "
+             "Not sensitive: customer policy decides allowed regions and providers; answered by an allowed cloud "
+             "provider or the local model, else refused. Every decision goes to a content-free audit log.")
+
+
+def node(t, x, y, w, h, lines, kind="plain", tag=""):
+    stroke = {"plain": t["axis"], "inside": t["series"], "refuse": t["critical"]}[kind]
+    out = [f'<rect class="box" x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{t["panel"]}" stroke="{stroke}" '
+           f'stroke-width="{1.5 if kind == "plain" else 3}"/>']
+    if kind == "refuse":
+        out.append(cross(x + 20, y + 20, 6, t["critical"]))
+    for i, s in enumerate(lines):
+        out.append(text(x + (34 if kind == "refuse" and not i else 12), y + 25 + i * 21, s, t, 16,
+                        "ink2" if i else "ink", 400 if i else 600))
+    if tag:
+        out.append(text(x + w - 10, y + 24, tag, t, 15, "ink2", anchor="end"))
+    return "".join(out)
+
+
+def arrow(t, points, label="", lx=0, ly=0, anchor="start"):
+    pts = " ".join(f"{px},{py}" for px, py in points)
+    s = f'<polyline points="{pts}" fill="none" stroke="{t["axis"]}" stroke-width="2" marker-end="url(#arr)"/>'
+    return s + (text(lx, ly, label, t, 16, "ink2", anchor=anchor) if label else "")
+
+
 def flow(theme: str) -> str:
     t = THEMES[theme]
-    W, H = 1040, 640
-    b = [header(t, "How a request is routed: sensitive data goes to your own model or nowhere",
-                "Read left to right. Blue outline = the data stays inside your network. ✕ = the request is refused. "
-                "[I1]–[I6] point to the tested guarantees.", W)]
+    b = [text(24, 36, "Sensitive data goes to your own model or nowhere", t, 22, weight=600),
+         text(24, 64, "Blue outline: the data stays inside your network. Cross: the request is refused.", t, 16, "ink2"),
+         node(t, 24, 92, 180, 64, ["Request", "text and customer"]),
+         node(t, 280, 92, 320, 64, ["Check for sensitive data", "rules and checksums, no AI model"], tag="[I2]"),
+         node(t, 676, 208, 180, 64, ["Refused", "too many requests"], "refuse"),
+         node(t, 280, 208, 320, 64, ["Within the rate limit?", "counted per customer"]),
+         node(t, 24, 336, 388, 64, ["Local model only", "the cloud is skipped"], "inside", "[I1]"),
+         node(t, 468, 336, 388, 64, ["Customer policy", "local only? which regions and providers?"], tag="[I4]"),
+         node(t, 24, 448, 182, 85, ["Answered", "by your own", "model"], "inside"),
+         node(t, 230, 448, 182, 85, ["Refused", "local model down,", "never sent to cloud"], "refuse", "[I3]"),
+         node(t, 468, 448, 182, 85, ["Answered", "allowed cloud,", "else local"]),
+         node(t, 674, 448, 182, 85, ["Refused", "no provider left"], "refuse"),
+         node(t, 24, 565, 832, 64, ["Audit log of every decision",
+                                    "time, customer, decision, provider, data type and a keyed fingerprint; never the text"],
+              tag="[I6]"),
+         arrow(t, [(204, 124), (276, 124)]),
+         arrow(t, [(600, 240), (672, 240)], "no", 636, 232, "middle"),
+         arrow(t, [(440, 156), (440, 204)]),
+         arrow(t, [(330, 272), (330, 304), (218, 304), (218, 332)], "sensitive, or check failed", 206, 298, "end"),
+         arrow(t, [(550, 272), (550, 304), (662, 304), (662, 332)], "not sensitive", 674, 298)]
+    for x in (115, 321, 559, 765):
+        b.append(arrow(t, [(x, 400), (x, 444)]))
+    b.append(text(24, 658, "[I1] to [I6]: tested guarantees. Text in the request or a preferred provider cannot change "
+                  "this path [I5].", t, 15, "ink2"))
+    return svg(880, 678, t, "".join(b), "How a request is routed", FLOW_DESC)
 
-    def node(x, y, w, h, lines, kind="plain", tag=""):
-        stroke = {"plain": t["axis"], "inside": t["series"], "refuse": t["critical"]}[kind]
-        sw = 1.5 if kind == "plain" else 2.5
-        out = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{t["panel"]}" stroke="{stroke}" stroke-width="{sw}"/>']
-        lx = x + 14
-        if kind == "refuse":
-            out.append(cross(x + 22, y + 24, 6, t["critical"]))
-            lx = x + 38
-        for i, (s, strong) in enumerate(lines):
-            out.append(text(lx, y + 28 + i * 20, s, t, 15 if strong else 14, "ink" if strong else "ink2",
-                            650 if strong else 400))
-        if tag:
-            out.append(text(x + w - 10, y + 18, tag, t, 13, "ink2", anchor="end"))
-        return "".join(out)
 
-    def arrow(points, label="", lx=None, ly=None, anchor="start"):
-        pts = " ".join(f"{px},{py}" for px, py in points)
-        s = f'<polyline points="{pts}" fill="none" stroke="{t["axis"]}" stroke-width="1.75" marker-end="url(#arr)"/>'
-        if label:
-            s += text(lx, ly, label, t, 14, "ink2", anchor=anchor)
-        return s
-
-    b.append(node(24, 262, 140, 76, [("Request", True), ("text + customer", False)]))
-    b.append(node(204, 262, 150, 76, [("Within the", True), ("rate limit?", True)]))
-    b.append(node(204, 400, 190, 62, [("Refused", True), ("too many requests", False)], "refuse"))
-    b.append(node(394, 256, 176, 88, [("Sensitive data?", True), ("rules + checksums,", False),
-                                      ("no AI model decides", False)], tag="[I2]"))
-    b.append(node(620, 112, 176, 82, [("Local model only", True), ("cloud is skipped", False)], "inside", "[I1]"))
-    b.append(node(826, 92, 190, 62, [("Answered", True), ("by your own model", False)], "inside"))
-    b.append(node(826, 172, 190, 82, [("Refused", True), ("local model down;", False), ("never sent to cloud", False)],
-                  "refuse", "[I3]"))
-    b.append(node(620, 392, 176, 100, [("Customer policy", True), ("local only?", False), ("allowed regions?", False),
-                                       ("allowed providers?", False)], tag="[I4]"))
-    b.append(node(826, 372, 190, 82, [("Answered", True), ("allowed cloud,", False), ("else local", False)]))
-    b.append(node(826, 474, 190, 62, [("Refused", True), ("no provider left", False)], "refuse"))
-
-    b.append(arrow([(164, 300), (200, 300)]))
-    b.append(arrow([(354, 300), (390, 300)], "yes", 360, 292))
-    b.append(arrow([(279, 338), (279, 396)], "no", 288, 372))
-    b.append(arrow([(482, 256), (482, 153), (616, 153)], "yes, or check failed", 492, 144))
-    b.append(arrow([(482, 344), (482, 442), (616, 442)], "no", 492, 432))
-    b.append(arrow([(796, 140), (811, 140), (811, 123), (822, 123)]))
-    b.append(arrow([(796, 166), (811, 166), (811, 213), (822, 213)]))
-    b.append(arrow([(796, 430), (811, 430), (811, 413), (822, 413)]))
-    b.append(arrow([(796, 460), (811, 460), (811, 505), (822, 505)]))
-
-    b.append(f'<rect x="24" y="560" width="992" height="44" rx="8" fill="{t["panel"]}" stroke="{t["axis"]}" stroke-width="1.5"/>')
-    b.append(text(40, 588, "Every decision is written to the audit log: time, customer, decision, provider, data type "
-                  "and a keyed fingerprint (HMAC). Never the text itself.", t, 14, "ink"))
-    b.append(text(1000, 588, "[I6]", t, 13, "ink2", anchor="end"))
-    b.append(text(24, 630, "The caller's preferred provider and instructions inside the text cannot change this path [I5]. "
-                  "Source: privacy_gateway/gateway.py.", t, 13, "ink2"))
-    desc = ("Request, then rate-limit check (refused if over the limit), then sensitivity check by rules and checksums. "
-            "Sensitive or failed check: local model only; answered locally or refused, never sent to the cloud. "
-            "Not sensitive: customer policy decides allowed regions and providers; answered by an allowed cloud "
-            "provider or the local model, else refused. Every decision goes to a content-free audit log.")
-    return svg(W, H, t, "".join(b), "How a request is routed", desc)
+def flow_narrow(theme: str) -> str:
+    t = THEMES[theme]
+    b = [text(28, 34, "Sensitive data goes to your", t, 20, weight=600), text(28, 60, "own model or nowhere", t, 20, weight=600),
+         text(28, 86, "A failed check counts as sensitive.", t, 16, "ink2"),
+         node(t, 28, 106, 344, 64, ["Request", "text and customer"]),
+         node(t, 28, 210, 344, 64, ["Check for sensitive data", "rules and checksums, no AI model"], tag="[I2]"),
+         node(t, 28, 314, 180, 64, ["In the rate limit?", "per customer"]),
+         node(t, 256, 314, 116, 64, ["Refused", "too many"], "refuse"),
+         node(t, 28, 440, 164, 85, ["Local model", "only; the cloud", "is skipped"], "inside", "[I1]"),
+         node(t, 208, 440, 164, 85, ["Policy", "local only? which", "regions?"], tag="[I4]"),
+         node(t, 28, 565, 164, 64, ["Answered", "by your model"], "inside"),
+         node(t, 208, 565, 164, 85, ["Answered", "allowed cloud,", "else local"]),
+         node(t, 28, 670, 164, 85, ["Refused", "never sent", "to the cloud"], "refuse", "[I3]"),
+         node(t, 208, 670, 164, 85, ["Refused", "no provider", "left"], "refuse"),
+         node(t, 28, 783, 344, 64, ["Audit log of every decision", "never the text itself"], tag="[I6]"),
+         arrow(t, [(118, 170), (118, 206)]),
+         arrow(t, [(208, 346), (252, 346)], "no", 230, 338, "middle"),
+         arrow(t, [(118, 274), (118, 310)]),
+         arrow(t, [(110, 378), (110, 436)], "sensitive", 98, 412, "end"),
+         arrow(t, [(170, 378), (170, 406), (290, 406), (290, 436)], "not", 302, 422),
+         arrow(t, [(110, 525), (110, 561)]), arrow(t, [(290, 525), (290, 561)]),
+         arrow(t, [(28, 482), (12, 482), (12, 712), (24, 712)]),
+         arrow(t, [(372, 482), (388, 482), (388, 712), (376, 712)]),
+         text(28, 874, "[I1] to [I6]: tested guarantees.", t, 15, "ink2")]
+    return svg(400, 894, t, "".join(b), "How a request is routed", FLOW_DESC)
 
 
 # ---- figure 2: canary before/after as a unit chart -------------------------------------
@@ -283,11 +330,15 @@ def social(repo) -> str:
 
 
 def main():
+    check_contrast()
+    if len(sys.argv) > 1:
+        load_fonts(sys.argv[1])
     repo = run_repo_canary()
     rows = eval_rows()
     out = {}
     for theme in ("light", "dark"):
         out[f"routing-flow-{theme}.svg"] = flow(theme)
+        out[f"routing-flow-narrow-{theme}.svg"] = flow_narrow(theme)
         out[f"canary-before-after-{theme}.svg"] = canary(theme, repo)
         out[f"classifier-eval-{theme}.svg"] = classifier(theme, rows)
     out["social-preview.svg"] = social(repo)
