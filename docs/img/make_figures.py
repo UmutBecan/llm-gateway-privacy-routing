@@ -209,11 +209,11 @@ def canary(theme: str, repo) -> str:
     b.append(footer(t, [
         "Source: the author's own gateway, 2026-12-12, described in docs/failure-log.md.",
         "This repository runs the same check on every commit (test_canary_egress):",
-        f"{sent} sensitive values in {scenarios} failure scenarios; {leaked} reached a cloud provider.",
+        f"{sent} sensitive requests in {scenarios} scenarios (healthy and failing); {leaked} reached a cloud provider.",
         "Figure: docs/img/make_figures.py (the repository numbers were measured when it ran)."], 268))
     return svg(W, H, t, "".join(b), "Canary test before and after the fail-closed fix",
                f"Before the fix 3 of 7 sensitive requests stayed inside and 4 reached a cloud provider. After the fix "
-               f"all 7 stayed inside. In this repository's own test, {leaked} of {sent} values reached the cloud.")
+               f"all 7 stayed inside. In this repository's own test, {leaked} of {sent} requests reached the cloud.")
 
 
 # ---- figure 3: classifier forest plot ----------------------------------------------------
@@ -278,7 +278,7 @@ def social(repo) -> str:
     b.append(cross(1030, y - 12, 9, t["critical"], 3.5))
     b.append(text(1050, y - 2, "cloud", t, 26))
     b.append(text(1030, y + 32, "never, not even as fallback", t, 18, "ink2"))
-    b.append(text(80, 570, f"Python, no dependencies · canary test: {leaked} of {sent} sensitive values leaked · MIT", t, 24, "ink2"))
+    b.append(text(80, 570, f"Python, no dependencies · canary test: {leaked} of {sent} sensitive requests leaked · MIT", t, 24, "ink2"))
     return svg(1280, 640, t, "".join(b), "llm-gateway-privacy-routing", "Repository social preview card")
 
 
