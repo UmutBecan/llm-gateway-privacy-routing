@@ -4,7 +4,7 @@
 
 > A small reference LLM gateway that keeps sensitive input inside your network. It classifies each request, sends sensitive ones only to a local model, sends the rest through a cloud provider chain with circuit breakers and rate limits, and writes a content-free audit log. When it cannot keep data local, it refuses instead of leaking.
 
-Python standard library only. Runs without API keys using mock providers.
+Python standard library only. Runs without API keys using mock providers. You import it in Python; it does not open an HTTP port.
 
 ## In plain words
 
@@ -16,7 +16,7 @@ This project is a **gatekeeper** that sits between the user and the AI. Think of
 - if it is ordinary, it may use a faster outside AI service;
 - if the in-house model is down, **private requests wait or are refused. They are never sent outside "just this once".**
 
-That last rule is the point of the project. It is where most setups quietly fail, and it is where mine failed too:
+That last rule is the point of the project. It is easy to miss, and I missed it in my own setup:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/canary-before-after-dark.svg">
@@ -143,7 +143,15 @@ These notes describe design intent. **This code is not certified or audited agai
 
 ## How this was built
 
-I designed the routing rules, the invariants and the tests, and reviewed and ran every change. The code was written with AI coding agents under that review. The pattern comes from a gateway I run at home in front of a self-hosted model and several cloud providers; no code was copied from it.
+I designed the routing rules, the invariants and the tests, and reviewed and ran every change. The code was written with AI coding agents under that review. The pattern comes from my own use of a self-hosted model next to cloud models; no code was copied from it.
+
+## Related tools
+
+[PasteGuard](https://github.com/sgasser/pasteguard) and [LiteLLM](https://github.com/BerriAI/litellm) can also route sensitive requests to a local model. Look at them first if you need a ready-made proxy. This repository is a small reference you can read in one sitting: the refusal rule, a "local only" policy per customer and a content-free audit log, each covered by a test.
+
+## Author
+
+[Umut Becan](https://github.com/UmutBecan), IT infrastructure and security. Questions or work enquiries: [LinkedIn](https://www.linkedin.com/in/umutbecan).
 
 ## License
 

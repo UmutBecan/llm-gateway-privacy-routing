@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README: names related tools, says that this is a library without an HTTP port, drops an unmeasured claim about other setups, adds an author section.
+
 ## 0.1.0 (2026-12-12)
 
 - First release: rule-based sensitivity classifier with checksum validation, tenant policies (`local_first`, `local_only`, region and provider allowlists), circuit breakers, rate limits, content-free audit log with HMAC.
