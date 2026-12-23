@@ -48,7 +48,7 @@ I found that failure in my own setup. A canary test caught 4 of 7 sensitive case
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/routing-flow-narrow-dark.svg">
   <source media="(max-width: 600px)" srcset="docs/img/routing-flow-narrow-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/routing-flow-dark.svg">
-  <img alt="Routing flow: a request passes a rate limit and a sensitivity check. Sensitive or unclassifiable requests go to the local model only and are answered locally or refused, never sent to the cloud. Other requests follow the customer policy to an allowed cloud provider or the local model. Every decision is written to a content-free audit log." src="docs/img/routing-flow-light.svg" width="880">
+  <img alt="Routing flow: a request passes a sensitivity check and a rate limit. Sensitive or unclassifiable requests go to the local model only and are answered locally or refused, never sent to the cloud. Other requests follow the customer policy to an allowed cloud provider or the local model. Every decision is written to a content-free audit log." src="docs/img/routing-flow-light.svg" width="880">
 </picture>
 
 ## Guarantees (each one is a test)

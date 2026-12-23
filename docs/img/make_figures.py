@@ -145,8 +145,8 @@ def eval_rows():
 
 
 # ---- figure 1: routing flow ------------------------------------------------------------
-FLOW_DESC = ("Request, then rate-limit check (refused if over the limit), then sensitivity check by rules and checksums. "
-             "Sensitive or failed check: local model only; answered locally or refused, never sent to the cloud. "
+FLOW_DESC = ("Request, then sensitivity check by rules and checksums, then rate-limit check (refused if over the limit). "
+             "Sensitive, or the check failed: local model only; answered locally or refused, never sent to the cloud. "
              "Not sensitive: customer policy decides allowed regions and providers; answered by an allowed cloud "
              "provider or the local model, else refused. Every decision goes to a content-free audit log.")
 
@@ -176,9 +176,9 @@ def flow(theme: str) -> str:
     b = [text(24, 36, "Sensitive data goes to your own model or nowhere", t, 22, weight=600),
          text(24, 64, "Blue outline: the data stays inside your network. Cross: the request is refused.", t, 16, "ink2"),
          node(t, 24, 92, 180, 64, ["Request", "text and customer"]),
-         node(t, 280, 92, 320, 64, ["Within the rate limit?", "counted per customer"]),
-         node(t, 676, 92, 180, 64, ["Refused", "too many requests"], "refuse"),
-         node(t, 280, 208, 320, 64, ["Sensitive data?", "rules and checksums, no AI model"], tag="[I2]"),
+         node(t, 280, 92, 320, 64, ["Check for sensitive data", "rules and checksums, no AI model"], tag="[I2]"),
+         node(t, 676, 208, 180, 64, ["Refused", "too many requests"], "refuse"),
+         node(t, 280, 208, 320, 64, ["Within the rate limit?", "counted per customer"]),
          node(t, 24, 336, 388, 64, ["Local model only", "the cloud is skipped"], "inside", "[I1]"),
          node(t, 468, 336, 388, 64, ["Customer policy", "local only? which regions and providers?"], tag="[I4]"),
          node(t, 24, 448, 182, 85, ["Answered", "by your own", "model"], "inside"),
@@ -189,10 +189,10 @@ def flow(theme: str) -> str:
                                     "time, customer, decision, provider, data type and a keyed fingerprint; never the text"],
               tag="[I6]"),
          arrow(t, [(204, 124), (276, 124)]),
-         arrow(t, [(600, 124), (672, 124)], "no", 636, 116, "middle"),
-         arrow(t, [(440, 156), (440, 204)], "yes", 452, 186),
-         arrow(t, [(330, 272), (330, 304), (218, 304), (218, 332)], "yes, or the check failed", 206, 298, "end"),
-         arrow(t, [(550, 272), (550, 304), (662, 304), (662, 332)], "no", 674, 298)]
+         arrow(t, [(600, 240), (672, 240)], "no", 636, 232, "middle"),
+         arrow(t, [(440, 156), (440, 204)]),
+         arrow(t, [(330, 272), (330, 304), (218, 304), (218, 332)], "sensitive, or check failed", 206, 298, "end"),
+         arrow(t, [(550, 272), (550, 304), (662, 304), (662, 332)], "not sensitive", 674, 298)]
     for x in (115, 321, 559, 765):
         b.append(arrow(t, [(x, 400), (x, 444)]))
     b.append(text(24, 658, "[I1] to [I6]: tested guarantees. Text in the request or a preferred provider cannot change "
@@ -203,11 +203,11 @@ def flow(theme: str) -> str:
 def flow_narrow(theme: str) -> str:
     t = THEMES[theme]
     b = [text(28, 34, "Sensitive data goes to your", t, 20, weight=600), text(28, 60, "own model or nowhere", t, 20, weight=600),
-         text(28, 86, "Blue: stays inside. Cross: refused.", t, 16, "ink2"),
+         text(28, 86, "A failed check counts as sensitive.", t, 16, "ink2"),
          node(t, 28, 106, 344, 64, ["Request", "text and customer"]),
-         node(t, 28, 210, 180, 64, ["In the rate limit?", "per customer"]),
-         node(t, 256, 210, 116, 64, ["Refused", "too many"], "refuse"),
-         node(t, 28, 314, 344, 64, ["Sensitive data?", "rules and checksums, no AI model"], tag="[I2]"),
+         node(t, 28, 210, 344, 64, ["Check for sensitive data", "rules and checksums, no AI model"], tag="[I2]"),
+         node(t, 28, 314, 180, 64, ["In the rate limit?", "per customer"]),
+         node(t, 256, 314, 116, 64, ["Refused", "too many"], "refuse"),
          node(t, 28, 440, 164, 85, ["Local model", "only; the cloud", "is skipped"], "inside", "[I1]"),
          node(t, 208, 440, 164, 85, ["Policy", "local only? which", "regions?"], tag="[I4]"),
          node(t, 28, 565, 164, 64, ["Answered", "by your model"], "inside"),
@@ -216,10 +216,10 @@ def flow_narrow(theme: str) -> str:
          node(t, 208, 670, 164, 85, ["Refused", "no provider", "left"], "refuse"),
          node(t, 28, 783, 344, 64, ["Audit log of every decision", "never the text itself"], tag="[I6]"),
          arrow(t, [(118, 170), (118, 206)]),
-         arrow(t, [(208, 242), (252, 242)], "no", 230, 234, "middle"),
-         arrow(t, [(118, 274), (118, 310)], "yes", 130, 298),
-         arrow(t, [(110, 378), (110, 436)], "yes or error", 98, 412, "end"),
-         arrow(t, [(290, 378), (290, 436)], "no", 302, 412),
+         arrow(t, [(208, 346), (252, 346)], "no", 230, 338, "middle"),
+         arrow(t, [(118, 274), (118, 310)]),
+         arrow(t, [(110, 378), (110, 436)], "sensitive", 98, 412, "end"),
+         arrow(t, [(170, 378), (170, 406), (290, 406), (290, 436)], "not", 302, 422),
          arrow(t, [(110, 525), (110, 561)]), arrow(t, [(290, 525), (290, 561)]),
          arrow(t, [(28, 482), (12, 482), (12, 712), (24, 712)]),
          arrow(t, [(372, 482), (388, 482), (388, 712), (376, 712)]),
