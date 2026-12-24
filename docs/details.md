@@ -30,6 +30,7 @@ python -c "from privacy_gateway import Classifier, Policy; c = Classifier(Policy
 | I4 | A `local_only` tenant never reaches the cloud; unknown tenants are `local_only` | `test_I4_local_only_tenant_never_uses_cloud`, `test_unknown_tenant_gets_strictest_policy` |
 | I5 | A preferred provider or instructions in the text cannot override I1 to I4 | `test_I5_preferred_cloud_cannot_override`, `test_injection.*` |
 | I6 | The audit log stores no request content | `test_audit_and_limits.test_I6_no_content_in_audit_log` |
+| I7 | A message with anything besides a known `role` and text `content` counts as sensitive | `test_uninspected_fields.test_never_reaches_the_cloud` |
 
 ## Real providers
 
@@ -79,7 +80,8 @@ The corpus is generated from the same patterns the rules look for. It is a regre
 - There is no plug-in hook for extra detectors. You would wrap `Classifier.classify` so that a second detector can only add sensitivity.
 - Rate limits and circuit breakers are in memory, per process. Run one gateway process or move the state to a shared store.
 - The audit log is JSON lines on local disk. Ship it to tamper-evident storage for real audits.
-- Streaming responses, tool calls and multimodal input are out of scope.
+- Tool calls, names and multimodal content are not inspected. A message that has them goes to the local model only, or is refused. In the audit log such a request has the category `uninspected_field`, and `content_hmac` covers `content` only.
+- Streaming responses are out of scope.
 
 ## Status
 
