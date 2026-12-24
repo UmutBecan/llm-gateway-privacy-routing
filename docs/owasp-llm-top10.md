@@ -5,7 +5,7 @@ Source: [genai.owasp.org/llm-top-10](https://genai.owasp.org/llm-top-10/). A gat
 | Risk | Covered here | How | Test |
 |---|---|---|---|
 | LLM01 Prompt Injection | Partly: routing only | Routing is decided by code before any model reads the text; instructions in the text cannot change the destination. Injection against the model's answer is out of scope. | `test_injection.*` |
-| LLM02 Sensitive Information Disclosure | Yes, outbound | Sensitive input never reaches cloud providers; the audit log stores no content | `test_canary_egress`, `test_I6_no_content_in_audit_log` |
+| LLM02 Sensitive Information Disclosure | Yes, outbound | Detected sensitive input does not reach cloud providers; the audit log stores no content | `test_canary_egress`, `test_I6_no_content_in_audit_log` |
 | LLM03 Supply Chain | Partly | No third-party dependencies. Model provenance (weights, checksums) is the operator's job. | n/a |
 | LLM04 Data and Model Poisoning | No | Out of scope for a gateway | n/a |
 | LLM05 Improper Output Handling | No | The caller must treat model output as untrusted | n/a |

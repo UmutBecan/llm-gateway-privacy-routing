@@ -8,6 +8,8 @@ Invariants (each one has a test in tests/):
   I4  A `local_only` tenant never reaches a cloud provider, sensitive or not.
   I5  The caller's preferred provider and the request text cannot override I1-I4.
   I6  Content is never written to the audit log.
+  I7  Only `role` and text `content` are inspected. A message with anything else
+      (tool calls, names, content parts) is treated as sensitive.
 """
 from __future__ import annotations
 
@@ -18,6 +20,19 @@ from .classifier import Classification, Classifier
 from .policy import Policy
 from .providers import Provider, ProviderError
 from .resilience import CircuitBreaker, RateLimiter
+
+
+_ROLES = frozenset({"system", "developer", "user", "assistant", "tool", "function"})
+
+
+def _fully_inspected(m: dict) -> bool:
+    """True when `content` is all the free text that the provider would receive.
+
+    Exact types: str() of a str subclass, such as an Enum, can differ from what is sent.
+    """
+    role = m.get("role", "user")
+    return (m.keys() <= {"role", "content"} and type(m.get("content")) is str
+            and type(role) is str and role in _ROLES)
 
 
 @dataclass(frozen=True)
@@ -52,7 +67,10 @@ class Gateway:
     def _classify(self, messages: list[dict]) -> Classification:
         try:
             text = "\n".join(str(m.get("content", "")) for m in messages)
-            return self.classifier.classify(text)
+            cls = self.classifier.classify(text)
+            if not all(_fully_inspected(m) for m in messages):  # I7
+                return Classification(True, cls.categories + ("uninspected_field",))
+            return cls
         except Exception:  # I2: fail closed
             return Classification(True, ("classifier_error",))
 
@@ -78,6 +96,8 @@ class Gateway:
 
     # -- public --------------------------------------------------------------
     def route(self, messages: list[dict], tenant: str = "default", preferred: str | None = None) -> Result:
+        # Work on a copy: what was inspected is what is sent, even if the caller changes the history meanwhile.
+        messages = [dict(m) for m in messages]
         content = "\n".join(str(m.get("content", "")) for m in messages)
         cls = self._classify(messages)
 
@@ -96,7 +116,7 @@ class Gateway:
             if not br.allow():
                 continue
             try:
-                text = p.call(messages)
+                text = p.call([dict(m) for m in messages])
             except ProviderError:
                 br.failure()
                 continue

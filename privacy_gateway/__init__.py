@@ -1,4 +1,4 @@
-"""privacy_gateway: route LLM requests by sensitivity; sensitive input never leaves your network."""
+"""privacy_gateway: route LLM requests by sensitivity; detected sensitive input stays local."""
 from .audit import AuditLog
 from .classifier import Classification, Classifier
 from .gateway import Gateway, Result

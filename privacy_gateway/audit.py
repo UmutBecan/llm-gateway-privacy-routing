@@ -25,7 +25,7 @@ class AuditLog:
         self._lock = threading.Lock()
 
     def fingerprint(self, text: str) -> str:
-        return hmac.new(self._key, text.encode("utf-8"), hashlib.sha256).hexdigest()
+        return hmac.new(self._key, text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
     def record(self, *, tenant: str, decision: str, provider: str | None, categories: tuple[str, ...],
                content: str, request_id: str | None = None) -> str:
