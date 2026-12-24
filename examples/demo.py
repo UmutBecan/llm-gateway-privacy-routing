@@ -26,7 +26,10 @@ for tenant, text in cases:
     print(f"[{tenant:<7}] {r.decision:<28} provider={r.provider or '-':<10} categories={','.join(r.categories) or 'none'}")
 
 local.fail = "transient"
+before = len(cloud.received)
 r = gw.route([{"role": "user", "content": "Summarise the patient's diagnosis."}])
-print(f"[default] local model down -> {r.decision}; cloud received {len(cloud.received)} request(s) in total")
+print(f"[default] sensitive request with local model down -> {r.decision}; sent to cloud: {len(cloud.received) - before}")
+seen = ", ".join(f'"{req[0]["content"]}"' for req in cloud.received)
+print(f"everything the cloud received in this run: {seen}")
 print("audit log (no content, only an HMAC):")
 print(open(audit.path, encoding="utf-8").readline().strip())
