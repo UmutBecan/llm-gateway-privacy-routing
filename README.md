@@ -30,7 +30,7 @@ What to do:
 
 ## The rule that matters
 
-The local model times out, and the gateway retries the next provider, which is in the cloud. I made that mistake in my own setup ([failure log](docs/failure-log.md)).
+The risk is the fallback. The local model times out, and the gateway retries the next provider, which is in the cloud. I made that mistake in my own setup ([failure log](docs/failure-log.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/canary-before-after-dark.svg">
