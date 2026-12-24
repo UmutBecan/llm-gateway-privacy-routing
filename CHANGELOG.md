@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Fixed: a value in a field other than `content` (tool call arguments, `name`, content parts) was sent to the cloud without inspection. Such messages now count as sensitive: local model only, or refused.
+- Fixed: a history that the caller changed while a call was running could reach the next cloud provider uninspected. The gateway now works on a copy.
+- Fixed: text with a lone surrogate was answered but left no audit line.
 - Demo: the outage line now says how many calls the refused request made to the cloud, and prints what the cloud did receive.
 - README: shorter; lists examples the classifier misses; says the leak test uses synthetic data. Detail moved to docs/details.md.
 - README: narrows the phone claim; lists card, IBAN and phone formats the rules miss. A test checks that each listed example is still missed.

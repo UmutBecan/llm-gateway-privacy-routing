@@ -26,10 +26,13 @@ _ROLES = frozenset({"system", "developer", "user", "assistant", "tool", "functio
 
 
 def _fully_inspected(m: dict) -> bool:
-    """True when `content` is all the free text that the provider would receive."""
+    """True when `content` is all the free text that the provider would receive.
+
+    Exact types: str() of a str subclass, such as an Enum, can differ from what is sent.
+    """
     role = m.get("role", "user")
-    return (m.keys() <= {"role", "content"} and isinstance(m.get("content"), str)
-            and isinstance(role, str) and role in _ROLES)
+    return (m.keys() <= {"role", "content"} and type(m.get("content")) is str
+            and type(role) is str and role in _ROLES)
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,8 @@ class Gateway:
 
     # -- public --------------------------------------------------------------
     def route(self, messages: list[dict], tenant: str = "default", preferred: str | None = None) -> Result:
+        # Work on a copy: what was inspected is what is sent, even if the caller changes the history meanwhile.
+        messages = [dict(m) for m in messages]
         content = "\n".join(str(m.get("content", "")) for m in messages)
         cls = self._classify(messages)
 
@@ -111,7 +116,7 @@ class Gateway:
             if not br.allow():
                 continue
             try:
-                text = p.call(messages)
+                text = p.call([dict(m) for m in messages])
             except ProviderError:
                 br.failure()
                 continue
