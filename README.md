@@ -4,17 +4,18 @@
 
 A readable reference pattern for one rule: **if a request is detected as sensitive and your local model cannot answer it, refuse it. Do not fall back to the cloud.**
 
-It is not a product. It is a small Python library with no dependencies and no HTTP port. It runs without API keys. Read it and copy the idea.
+It is not a product. It is a small Python library with no dependencies, no HTTP port and no need for API keys. Read it and copy the idea.
 
 ## What counts as sensitive, and what it misses
 
 Fixed rules decide, not a model. **Detected:**
 
 - IBAN, payment card numbers and Turkish national ID, verified by checksum.
-- E-mail addresses, phone numbers that start with `+` or a national `0`, API keys with known prefixes, `password=` style assignments.
+- E-mail addresses, API keys with known prefixes, `password=` style assignments.
+- Phone numbers written like `0532 123 45 67` (Turkish style, with separators), and some `+` numbers.
 - Keywords from your policy file. The example file lists a few health, finance and customer-list words in English and Turkish.
 
-**Not detected.** These were run through the classifier with the example policy. A `local_first` tenant would send all of them to the cloud:
+**Not detected.** With the example policy, a `local_first` tenant would send each of these to the cloud:
 
 | Text | Why it is missed |
 |---|---|
@@ -22,11 +23,19 @@ Fixed rules decide, not a model. **Detected:**
 | `My SSN is 078-05-1120.` | no US SSN rule |
 | `Jane Doe, 42 Oak Street, Springfield` | no name or address detection |
 | `My phone is 415-555-0132.` | no `+` or `0` prefix |
+| `05321234567` | no separators |
+| `020 7946 0958` | other national grouping |
+| `+33 1 42 68 53 00` | unsupported `+` grouping |
+| `card 4111 1111 1111 1111 12/27` | digits after the card number break the checksum |
+| `Pay BE68 5390 0754 7034 now` | the next word is read as part of the IBAN |
+| `TR33-0006-1005-1978-6457-8413-26` | hyphens in an IBAN |
+
+The card and IBAN rows are bugs in the patterns, not yet fixed. So a checksum does not mean every such number is found.
 
 What to do:
 
 - If a tenant's data is sensitive as a whole, set it to `local_only`. Then nothing goes to the cloud, whatever the classifier says.
-- For names, addresses or medical text, add a real detector such as [Presidio](https://github.com/data-privacy-stack/presidio). It [lists](https://presidio.dataprivacystack.org/supported_entities/) person, location and US SSN entities; its medical entities need an extra transformer model. Presidio says it cannot guarantee to find all sensitive information. This repository has no Presidio integration, and I have not tested it on the examples above.
+- For names, addresses or medical text, add a real detector such as [Presidio](https://github.com/data-privacy-stack/presidio). It [lists](https://presidio.dataprivacystack.org/supported_entities/) person, location and US SSN entities; its medical entities need an extra transformer model. Presidio says it cannot guarantee to find all sensitive information. This repository has no Presidio integration; I have not tested it.
 
 ## The rule that matters
 
@@ -37,18 +46,9 @@ The risk is the fallback. The local model times out, and the gateway retries the
   <img alt="Canary test with synthetic data and the local model unavailable: before the fix 3 of 7 sensitive requests stayed inside and 4 reached the cloud; after the fix all 7 stayed inside. This repository's test: 1128 synthetic sensitive requests, 0 reached the cloud." src="docs/img/canary-before-after-light.svg" width="800">
 </picture>
 
-**These leak test figures come from synthetic data generated for these rules, not from real-world text.** They do not show how much sensitive text the rules detect.
+**These leak test figures come from synthetic data generated for these rules, not from real-world text.** They do not show detection on real text.
 
-## Guarantees, each with a test
-
-| # | Invariant | Test |
-|---|---|---|
-| I1 | A request detected as sensitive is only sent to a `local` provider | `test_routing.test_sensitive_goes_to_local` |
-| I2 | If the classifier raises an error, the request counts as sensitive | `test_routing.test_I2_classifier_error_fails_closed` |
-| I3 | If no local provider answers a sensitive request, it is refused | `test_routing.test_I3_sensitive_refused_when_local_down` |
-| I4 | A `local_only` tenant never reaches the cloud; unknown tenants are `local_only` | `test_I4_local_only_tenant_never_uses_cloud`, `test_unknown_tenant_gets_strictest_policy` |
-| I5 | A preferred provider or instructions in the text cannot override I1 to I4 | `test_I5_preferred_cloud_cannot_override`, `test_injection.*` |
-| I6 | The audit log stores no request content | `test_audit_and_limits.test_I6_no_content_in_audit_log` |
+Six routing invariants, such as refusing when the classifier fails, each [have a test](docs/details.md#guarantees-each-with-a-test).
 
 ## Try it
 

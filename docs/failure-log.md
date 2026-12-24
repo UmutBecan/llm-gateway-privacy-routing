@@ -17,4 +17,4 @@ Real failures that shaped this design. Written the way an incident review is wri
 
 After the fix: **7 of 7**. The change was deployed with a backup of the previous version and a rollback path.
 
-**Lesson.** A fallback chain is a policy decision, not a reliability detail. Every fallback path needs a test that asks what data it is allowed to carry. That test is now `test_canary_egress` in this repository, and invariants I1 to I3 in the README.
+**Lesson.** A fallback chain is a policy decision, not a reliability detail. Every fallback path needs a test that asks what data it is allowed to carry. That test is now `test_canary_egress` in this repository, and invariants I1 to I3 in [details](details.md#guarantees-each-with-a-test).

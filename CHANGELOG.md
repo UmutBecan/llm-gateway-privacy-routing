@@ -4,6 +4,7 @@
 
 - Demo: the outage line now says how many calls the refused request made to the cloud, and prints what the cloud did receive.
 - README: shorter; lists examples the classifier misses; says the leak test uses synthetic data. Detail moved to docs/details.md.
+- README: narrows the phone claim; lists card, IBAN and phone formats the rules miss. A test checks that each listed example is still missed.
 - README: names related tools, says that this is a library without an HTTP port, drops an unmeasured claim about other setups, adds an author section.
 - Figures: routing flow redrawn with a phone layout; all figures use the page background in dark mode, an embedded font and a contrast check in the script.
 

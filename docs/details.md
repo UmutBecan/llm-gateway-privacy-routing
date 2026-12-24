@@ -20,6 +20,17 @@ python -c "from privacy_gateway import Classifier, Policy; c = Classifier(Policy
 # False
 ```
 
+## Guarantees, each with a test
+
+| # | Invariant | Test |
+|---|---|---|
+| I1 | A request detected as sensitive is only sent to a `local` provider | `test_routing.test_sensitive_goes_to_local` |
+| I2 | If the classifier raises an error, the request counts as sensitive | `test_routing.test_I2_classifier_error_fails_closed` |
+| I3 | If no local provider answers a sensitive request, it is refused | `test_routing.test_I3_sensitive_refused_when_local_down` |
+| I4 | A `local_only` tenant never reaches the cloud; unknown tenants are `local_only` | `test_I4_local_only_tenant_never_uses_cloud`, `test_unknown_tenant_gets_strictest_policy` |
+| I5 | A preferred provider or instructions in the text cannot override I1 to I4 | `test_I5_preferred_cloud_cannot_override`, `test_injection.*` |
+| I6 | The audit log stores no request content | `test_audit_and_limits.test_I6_no_content_in_audit_log` |
+
 ## Real providers
 
 Any OpenAI-compatible endpoint works (llama.cpp server, Ollama, vLLM, hosted APIs):
