@@ -80,7 +80,7 @@ Use [LiteLLM](https://github.com/BerriAI/litellm) or similar for an HTTP server,
 
 ## How this was built
 
-I designed the rules and tests and reviewed every change. AI coding agents wrote the code.
+I set the rules, decided what the tests must prove and decide what gets merged. AI coding agents wrote the code. The tests check the routing rules on synthetic data; this repository contains no independent audit of the code.
 
 ## Author and license
 
