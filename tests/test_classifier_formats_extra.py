@@ -1,6 +1,6 @@
 """Card numbers and IBANs next to other text, or with hyphens.
 
-All values are published test or example numbers, not real accounts.
+Values are published test or example numbers, or made up from them. None are real accounts.
 """
 import unittest
 

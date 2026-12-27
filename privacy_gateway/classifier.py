@@ -102,13 +102,24 @@ def _has_iban(text: str) -> bool:
     )
 
 
+# How card numbers are written in groups: 4-4-4-4 (and 4-4-4-4-3), 4-6-5, 4-6-4.
+_CARD_GROUPS = {(4, 4, 4, 4), (4, 4, 4, 4, 3), (4, 6, 5), (4, 6, 4)}
+
+
 def _card_ok(candidate: str) -> bool:
-    """Luhn on the candidate, then without its last groups ("... 1111 12/27")."""
+    """Luhn on the candidate, then without its last groups ("... 1111 12/27").
+
+    The second step only accepts what is written like a card number, so an order
+    number followed by a date does not get extra chances to pass by accident.
+    """
+    if luhn_ok(candidate):
+        return True
     groups = re.split(r"[ -]", candidate)
-    while sum(map(len, groups)) >= 13:
-        if luhn_ok("".join(groups)):
-            return True
+    while len(groups) > 1:
         groups.pop()
+        sizes = tuple(map(len, groups))
+        if (sizes in _CARD_GROUPS or len(sizes) == 1) and luhn_ok("".join(groups)):
+            return True
     return False
 
 
