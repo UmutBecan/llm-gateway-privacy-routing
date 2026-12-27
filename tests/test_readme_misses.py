@@ -16,7 +16,7 @@ class ReadmeMisses(unittest.TestCase):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
             table = f.read().split("**Not detected.**")[1].split("What to do:")[0]
         examples = re.findall(r"^\| `([^`]+)` \|", table, re.M)
-        self.assertGreaterEqual(len(examples), 10)
+        self.assertGreaterEqual(len(examples), 9)
         classifier = Classifier(Policy.from_file(os.path.join(ROOT, "examples", "policy.json")).keywords)
         for text in examples:
             with self.subTest(text=text):

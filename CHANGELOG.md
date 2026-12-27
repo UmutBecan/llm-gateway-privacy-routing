@@ -5,6 +5,9 @@
 - Fixed: a value in a field other than `content` (tool call arguments, `name`, content parts) was sent to the cloud without inspection. Such messages now count as sensitive: local model only, or refused.
 - Fixed: a history that the caller changed while a call was running could reach the next cloud provider uninspected. The gateway now works on a copy.
 - Fixed: text with a lone surrogate was answered but left no audit line.
+- Fixed: a card number followed by more digits (`... 1111 12/27`), an IBAN followed by a word and an IBAN with hyphens were missed. IBANs are now checked at the official length for their country (IBAN Registry, release 103). Digits before a card number and dots in an IBAN are still missed.
+- Side effect: a card check may now test a number more than once, without its last groups. A long number written in groups is therefore more likely to pass the checksum by chance and be treated as sensitive.
+- README: says that the library does not cover data pasted into a chat website.
 - Demo: the outage line now says how many calls the refused request made to the cloud, and prints what the cloud did receive.
 - README: shorter; lists examples the classifier misses; says the leak test uses synthetic data. Detail moved to docs/details.md.
 - README: narrows the phone claim; lists card, IBAN and phone formats the rules miss. A test checks that each listed example is still missed.
