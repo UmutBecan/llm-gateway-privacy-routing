@@ -6,6 +6,8 @@ A readable reference pattern for one rule: **if a request is detected as sensiti
 
 It is not a product. It is a small Python library with no dependencies, no HTTP port and no need for API keys. Read it and copy the idea.
 
+It only sees requests that your own application sends through it. It does not stop anyone pasting data into a chat website.
+
 ## What counts as sensitive, and what it misses
 
 Fixed rules decide, not a model. **Detected:**
@@ -26,11 +28,10 @@ Fixed rules decide, not a model. **Detected:**
 | `05321234567` | no separators |
 | `020 7946 0958` | other national grouping |
 | `+33 1 42 68 53 00` | unsupported `+` grouping |
-| `card 4111 1111 1111 1111 12/27` | digits after the card number break the checksum |
-| `Pay BE68 5390 0754 7034 now` | the next word is read as part of the IBAN |
-| `TR33-0006-1005-1978-6457-8413-26` | hyphens in an IBAN |
+| `12/27 4111 1111 1111 1111` | digits before the card number break the checksum |
+| `BE68.5390.0754.7034` | dots in an IBAN |
 
-The card and IBAN rows are bugs in the patterns, not yet fixed. So a checksum does not mean every such number is found.
+A checksum reduces false matches. It does not mean that every card number or IBAN is found.
 
 What to do:
 
